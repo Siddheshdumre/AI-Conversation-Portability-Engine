@@ -9,6 +9,9 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/ibm-plex-serif": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@google/generative-ai": "^0.24.1",
     "@sparticuz/chromium": "^143.0.4",
     "axios": "^1.13.5",
