@@ -18,6 +18,14 @@ type AnalysisTabsProps = {
 
 const tabs = ["Summary", "Detailed", "Key Points", "Structured Memory", "Export"];
 
+const tabLabels: Record<string, string> = {
+  Summary: "Summary",
+  Detailed: "Detailed",
+  "Key Points": "Key points",
+  "Structured Memory": "Memory",
+  Export: "Export",
+};
+
 export default function AnalysisTabs(props: AnalysisTabsProps) {
   const isEmpty = !props.analysis && !props.memory;
 
@@ -32,38 +40,45 @@ export default function AnalysisTabs(props: AnalysisTabsProps) {
   };
 
   return (
-    <section className="card flex h-full flex-col p-4">
-      <div className="mb-4 flex flex-wrap gap-2">
-        {tabs.map((tab) => (
-          <button
-            key={tab}
-            onClick={() => props.setActiveTab(tab)}
-            className={`rounded-lg px-3 py-1.5 text-xs transition-colors ${props.activeTab === tab
-                ? "bg-indigo-500 text-white"
-                : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+    <section className="flex h-full flex-col bg-bg lg:overflow-hidden">
+      <div className="flex overflow-x-auto border-b border-ink/10 px-4 md:px-6">
+        {tabs.map((tab) => {
+          const active = props.activeTab === tab;
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => props.setActiveTab(tab)}
+              className={`shrink-0 border-b-2 px-3 py-3 text-xs font-medium transition-colors duration-150 ease-out ${
+                active
+                  ? "border-accent text-ink"
+                  : "border-transparent text-muted hover:text-ink"
               }`}
-          >
-            {tab}
-          </button>
-        ))}
+            >
+              {tabLabels[tab] ?? tab}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="flex-1 overflow-y-auto">
-        {isEmpty ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-slate-500">
-            <p className="text-3xl">🧠</p>
-            <p className="text-sm">Import a conversation to see analysis here.</p>
-          </div>
-        ) : (
+      <div className="flex-1 overflow-y-auto p-4 md:p-6">
+        <div className="max-w-3xl">
+          {isEmpty ? (
+            <div className="flex h-48 items-center justify-center text-center lg:h-72">
+              <p className="max-w-xs text-sm text-muted">
+                Import a thread to inspect extracted memory and export prompts.
+              </p>
+            </div>
+          ) : (
           <>
             {props.activeTab === "Summary" && (
-              <p className="text-sm leading-relaxed text-slate-200">
+              <p className="text-sm leading-relaxed text-ink/90">
                 {props.analysis?.summary ?? "No summary available."}
               </p>
             )}
 
             {props.activeTab === "Detailed" && (
-              <div className="space-y-3 text-sm leading-relaxed text-slate-200">
+              <div className="space-y-4 text-sm leading-relaxed text-ink/90">
                 {(props.analysis?.detailed ?? "No detailed analysis available.")
                   .split("\n\n")
                   .map((paragraph, i) => (
@@ -73,52 +88,54 @@ export default function AnalysisTabs(props: AnalysisTabsProps) {
             )}
 
             {props.activeTab === "Key Points" && (
-              <ul className="space-y-2 pl-1 text-sm text-slate-200">
+              <ul className="divide-y divide-ink/10 text-sm text-ink/90">
                 {(props.analysis?.keyPoints ?? []).length > 0 ? (
                   props.analysis!.keyPoints.map((point, i) => (
-                    <li key={i} className="flex gap-2">
-                      <span className="mt-1 text-indigo-400">▸</span>
-                      <span>{point}</span>
+                    <li key={i} className="flex gap-3 py-3 first:pt-0">
+                      <span className="font-mono text-xs text-accent">
+                        {String(i + 1).padStart(2, "0")}
+                      </span>
+                      <span className="leading-relaxed">{point}</span>
                     </li>
                   ))
                 ) : (
-                  <li className="text-slate-500">No key points extracted.</li>
+                  <li className="text-muted">No key points extracted.</li>
                 )}
               </ul>
             )}
 
             {props.activeTab === "Structured Memory" && props.memory && (
-              <div className="space-y-4 text-sm">
+              <div className="divide-y divide-ink/10 text-sm">
                 {(
                   [
                     ["Overview", props.memory.overview],
                     ["Topics", props.memory.topics],
                     ["Decisions", props.memory.decisions],
-                    ["Important Points", props.memory.important_points],
-                    ["Code References", props.memory.code_references],
+                    ["Important points", props.memory.important_points],
+                    ["Code references", props.memory.code_references],
                     ["Assumptions", props.memory.assumptions],
-                    ["Unresolved Questions", props.memory.unresolved_questions],
-                    ["Action Items", props.memory.action_items],
+                    ["Open questions", props.memory.unresolved_questions],
+                    ["Action items", props.memory.action_items],
                   ] as [string, string | string[]][]
                 ).map(([label, value]) => {
                   const items = Array.isArray(value) ? value : [value];
                   if (items.length === 0 || (items.length === 1 && !items[0])) return null;
                   return (
-                    <div key={label}>
-                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-indigo-400">
+                    <div key={label} className="py-4 first:pt-0">
+                      <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted">
                         {label}
                       </p>
                       {Array.isArray(value) ? (
-                        <ul className="space-y-1 text-slate-300">
-                          {(value as string[]).map((item, i) => (
-                            <li key={i} className="flex gap-2">
-                              <span className="text-slate-500">–</span>
-                              {item}
+                        <ul className="space-y-1.5 text-ink/90">
+                          {value.map((item, i) => (
+                            <li key={i} className="flex gap-2 leading-relaxed">
+                              <span className="text-muted">—</span>
+                              <span>{item}</span>
                             </li>
                           ))}
                         </ul>
                       ) : (
-                        <p className="text-slate-300">{value as string}</p>
+                        <p className="leading-relaxed text-ink/90">{value}</p>
                       )}
                     </div>
                   );
@@ -137,7 +154,8 @@ export default function AnalysisTabs(props: AnalysisTabsProps) {
               />
             )}
           </>
-        )}
+          )}
+        </div>
       </div>
     </section>
   );

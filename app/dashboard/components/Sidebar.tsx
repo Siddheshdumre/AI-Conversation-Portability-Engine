@@ -1,5 +1,4 @@
 import Link from "next/link";
-import Button from "@/components/Button";
 
 type ImportedChat = {
   title: string;
@@ -9,51 +8,56 @@ type ImportedChat = {
 
 type SidebarProps = {
   importedChats: ImportedChat[];
+  geminiConfigured: boolean | null;
 };
 
-export default function Sidebar({ importedChats }: SidebarProps) {
+export default function Sidebar({ importedChats, geminiConfigured }: SidebarProps) {
   return (
-    <aside className="card flex h-full flex-col gap-4 overflow-hidden p-4">
-      <div>
-        <p className="text-xs uppercase tracking-wider text-indigo-300">Workspace</p>
-        <h2 className="text-lg font-semibold">Portability</h2>
+    <aside className="flex flex-col bg-bg lg:h-full lg:overflow-hidden">
+      <div className="flex items-center justify-between border-b border-ink/10 px-4 py-4">
+        <Link
+          href="/"
+          className="text-sm font-semibold tracking-tight text-ink transition-colors duration-150 ease-out hover:text-accent"
+        >
+          Portability
+        </Link>
+        <Link
+          href="/dashboard"
+          className="rounded border border-ink/15 px-2.5 py-1 text-xs font-medium text-ink transition-colors duration-150 ease-out hover:border-ink/30"
+        >
+          + New
+        </Link>
       </div>
 
-      <Link href="/dashboard">
-        <Button className="w-full">+ New Import</Button>
-      </Link>
-
-      <div className="flex-1 space-y-2 overflow-y-auto">
-        <p className="text-xs uppercase tracking-wide text-slate-400">Session History</p>
+      <div className="hidden flex-1 overflow-y-auto px-4 py-4 lg:block">
+        <p className="mb-3 text-xs font-medium text-muted">Session ({importedChats.length}/7)</p>
         {importedChats.length === 0 ? (
-          <p className="text-sm text-slate-500">No chats imported yet.</p>
+          <p className="text-xs text-muted">No imports yet.</p>
         ) : (
-          importedChats.map((chat, i) => (
-            <div
-              key={i}
-              className="rounded-lg border border-slate-700 bg-slate-800/50 p-2.5 text-sm"
-            >
-              <p className="truncate font-medium text-slate-200" title={chat.title}>
-                {chat.title || chat.url}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                ~{chat.tokenCount.toLocaleString()} tokens
-              </p>
-            </div>
-          ))
+          <ul className="divide-y divide-ink/10">
+            {importedChats.map((chat, i) => (
+              <li key={i} className="py-3 first:pt-0">
+                <p className="truncate text-sm text-ink" title={chat.title}>
+                  {chat.title || chat.url}
+                </p>
+                <p className="mt-1 font-mono text-xs text-muted">
+                  ~{chat.tokenCount.toLocaleString()} tokens
+                </p>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
-      <div className="mt-auto space-y-2 border-t border-slate-700 pt-3 text-sm text-slate-400">
-        <p>
-          {importedChats.length} / 7 imports this session
-        </p>
-        <p className="text-xs text-slate-500">
-          OpenAI key status:{" "}
-          <span className="font-mono text-xs">
-            {process.env.NEXT_PUBLIC_HAS_API_KEY === "1" ? "✓ Connected" : "Set in .env.local"}
-          </span>
-        </p>
+      <div className="flex items-center justify-between border-t border-ink/10 px-4 py-3 text-xs text-muted max-lg:border-t-0">
+        <span>Gemini API</span>
+        <span className={`font-mono ${geminiConfigured === false ? "text-accent" : "text-ink"}`}>
+          {geminiConfigured === true
+            ? "Connected"
+            : geminiConfigured === false
+              ? "Missing key"
+              : "Checking"}
+        </span>
       </div>
     </aside>
   );

@@ -10,12 +10,10 @@ export default function Button({
   ...props
 }: ButtonProps) {
   const base =
-    "inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60";
+    "inline-flex items-center justify-center rounded px-4 py-2 text-sm font-medium transition-colors duration-150 ease-out focus:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40";
   const variants = {
-    primary:
-      "bg-accent text-white hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400",
-    secondary:
-      "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800",
+    primary: "bg-accent text-bg hover:bg-accent/90",
+    secondary: "border border-ink/15 bg-surface text-ink hover:border-ink/30",
   };
   return <button className={`${base} ${variants[variant]} ${className}`} {...props} />;
 }

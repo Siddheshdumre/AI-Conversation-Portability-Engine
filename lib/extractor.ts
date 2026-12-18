@@ -1,5 +1,5 @@
-import Groq from "groq-sdk";
 import type { Message } from "./fetcher";
+import { generateGeminiJson, getGeminiApiKey, stripJsonFences } from "./gemini";
 import {
     chunkMessages,
     getConversationStats,
@@ -24,38 +24,6 @@ export type StructuredMemory = {
     action_items: string[];
 };
 
-const FALLBACK_MEMORY: StructuredMemory = {
-    overview: "A technical conversation covering software architecture and implementation details.",
-    topics: ["Software Architecture", "Authentication", "Database Design", "SaaS Development"],
-    decisions: [
-        "Use NextAuth.js v5 for authentication with App Router",
-        "Prisma + PostgreSQL for type-safe database operations",
-        "Stripe integration planned for Phase 2",
-    ],
-    important_points: [
-        "Next.js 14 App Router requires NextAuth.js v5+",
-        "JWT session strategy is preferred for stateless scalability",
-        "Neon or Supabase recommended for hosted PostgreSQL",
-    ],
-    code_references: [
-        "NextAuth configuration: app/api/auth/[...nextauth]/route.ts",
-        "Prisma user schema with Plan enum (FREE, PRO, ENTERPRISE)",
-    ],
-    assumptions: [
-        "Target is a production SaaS application",
-        "Team is familiar with TypeScript and Next.js",
-    ],
-    unresolved_questions: [
-        "Stripe subscription plan pricing tiers not yet defined",
-        "Analytics dashboard implementation details pending",
-    ],
-    action_items: [
-        "Set up NextAuth.js with Google and Credentials providers",
-        "Initialize Prisma schema and run first migration",
-        "Plan Stripe webhook handlers for subscription lifecycle",
-    ],
-};
-
 const EXTRACTION_SYSTEM_PROMPT = `You are an AI conversation memory extraction engine.
 Extract structured memory from this conversation segment without losing important context.
 Return a JSON object with EXACTLY these keys:
@@ -69,76 +37,56 @@ Return a JSON object with EXACTLY these keys:
 - action_items: string[] (concrete next steps or tasks mentioned)
 Respond ONLY with valid JSON. Do not wrap in markdown code blocks.`;
 
-function getGroqClient(): Groq {
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey) throw new Error("GROQ_API_KEY is not configured.");
-    return new Groq({ apiKey });
-}
-
 /**
  * Main entry point. Automatically routes to single or chunked extraction
  * depending on conversation size. Returns merged StructuredMemory.
  */
 export async function extractMemory(messages: Message[]): Promise<StructuredMemory> {
-    let client: Groq;
-    try {
-        client = getGroqClient();
-    } catch {
-        return FALLBACK_MEMORY;
-    }
+    getGeminiApiKey();
 
     const { totalTokens, strategy } = getConversationStats(messages);
     console.log(`[extractor] ${messages.length} messages, ~${totalTokens} tokens, strategy: ${strategy}`);
 
+    // Gemini Flash handles 1M tokens natively, but keep chunked path for huge chats
     if (totalTokens <= LARGE_CHAT_THRESHOLD) {
-        // Small conversation — single extraction call
-        return extractSinglePass(messages, client);
+        return extractSinglePass(messages);
     }
 
-    // Large conversation — chunked or hierarchical
-    return extractChunked(messages, client, strategy === "hierarchical");
+    return extractChunked(messages, strategy === "hierarchical");
 }
 
 /**
- * Extracts memory from a single chunk of conversation in one LLM call.
+ * Extracts memory from a conversation in a single Gemini call.
  */
-async function extractSinglePass(messages: Message[], client: Groq): Promise<StructuredMemory> {
+async function extractSinglePass(messages: Message[]): Promise<StructuredMemory> {
     const conversationText = formatMessages(messages);
 
-    try {
-        const response = await client.chat.completions.create({
-            model: "llama-3.3-70b-versatile",
-            messages: [
-                { role: "system", content: EXTRACTION_SYSTEM_PROMPT },
-                { role: "user", content: `Extract memory from this conversation:\n\n${conversationText.slice(0, 200_000)}` },
-            ],
-            response_format: { type: "json_object" },
-            temperature: 0.2,
-        });
+    const responseText = await generateGeminiJson({
+        systemInstruction: EXTRACTION_SYSTEM_PROMPT,
+        prompt: `Extract memory from this conversation:\n\n${conversationText.slice(0, 400_000)}`,
+        temperature: 0.2,
+    });
 
-        const responseText = response.choices[0]?.message?.content ?? null;
-        return parseMemoryResponse(responseText);
-    } catch (err) {
-        console.error("[extractor] Single pass error:", err);
-        return FALLBACK_MEMORY;
+    const parsed = parseMemoryResponse(responseText);
+    if (!parsed) {
+        throw new Error("Gemini returned an empty or invalid JSON memory response.");
     }
+    return parsed;
 }
 
 /**
- * Splits conversation into chunks, extracts memory from each, then merges.
+ * Splits massive conversations into chunks, extracts memory from each, then merges.
  * Also augments code_references with real extracted code block summaries.
  */
 async function extractChunked(
     messages: Message[],
-    client: Groq,
     useHierarchical: boolean
 ): Promise<StructuredMemory> {
     const chunks = chunkMessages(messages);
 
     console.log(`[extractor] Processing ${chunks.length} chunks (hierarchical: ${useHierarchical})`);
 
-    // Process chunks in batches of 5 (well within Groq's 30 RPM free limit)
-    const BATCH_SIZE = 5;
+    const BATCH_SIZE = 4;
     const chunkMemories: StructuredMemory[] = [];
 
     for (let i = 0; i < chunks.length; i += BATCH_SIZE) {
@@ -147,17 +95,11 @@ async function extractChunked(
             batch.map(async (chunk) => {
                 const text = formatMessages(chunk.messages);
                 try {
-                    const response = await client.chat.completions.create({
-                        model: "llama-3.3-70b-versatile",
-                        messages: [
-                            { role: "system", content: EXTRACTION_SYSTEM_PROMPT },
-                            { role: "user", content: `Extract memory from conversation segment ${chunk.index + 1}:\n\n${text.slice(0, 200_000)}` },
-                        ],
-                        response_format: { type: "json_object" },
+                    const responseText = await generateGeminiJson({
+                        systemInstruction: EXTRACTION_SYSTEM_PROMPT,
+                        prompt: `Extract memory from conversation segment ${chunk.index + 1}:\n\n${text.slice(0, 400_000)}`,
                         temperature: 0.2,
                     });
-
-                    const responseText = response.choices[0]?.message?.content ?? null;
                     return parseMemoryResponse(responseText);
                 } catch (err) {
                     console.error(`[extractor] Chunk ${chunk.index} error:`, err);
@@ -169,22 +111,20 @@ async function extractChunked(
         chunkMemories.push(...batchResults.filter((m): m is StructuredMemory => m !== null));
     }
 
-    if (chunkMemories.length === 0) return FALLBACK_MEMORY;
+    if (chunkMemories.length === 0) {
+        throw new Error("All Gemini chunk extraction calls failed. Check your GEMINI_API_KEY and rate limits.");
+    }
 
-    // Merge all chunk memories
     const merged = useHierarchical
         ? hierarchicalMerge(chunkMemories)
         : mergeMemories(chunkMemories);
 
-    // Augment code_references with real code block summaries from the full conversation
     const rawCodeBlocks = extractCodeBlocks(messages);
     const deduped = deduplicateCodeBlocks(rawCodeBlocks);
-    // Budget: 2000 tokens for code references in Detailed export
     const topBlocks = selectTopCodeBlocks(deduped, 2000);
 
     if (topBlocks.length > 0) {
         const realCodeRefs = topBlocks.map(summarizeCodeBlock);
-        // Prepend real extracted code refs and deduplicate with LLM-extracted ones
         const combined = [...realCodeRefs, ...merged.code_references];
         const seen = new Set<string>();
         merged.code_references = combined.filter((ref) => {
@@ -204,18 +144,10 @@ function formatMessages(messages: Message[]): string {
         .join("\n\n");
 }
 
-function parseMemoryResponse(content: string | undefined | null): StructuredMemory {
-    if (!content) return FALLBACK_MEMORY;
+function parseMemoryResponse(content: string | undefined | null): StructuredMemory | null {
+    if (!content) return null;
     try {
-        // Strip markdown code block wrappers just in case the model adds them
-        let cleanContent = content.trim();
-        if (cleanContent.startsWith("```json")) {
-            cleanContent = cleanContent.replace(/^```json\s*/, "").replace(/\s*```$/, "");
-        } else if (cleanContent.startsWith("```")) {
-            cleanContent = cleanContent.replace(/^```\s*/, "").replace(/\s*```$/, "");
-        }
-
-        const parsed = JSON.parse(cleanContent) as Partial<StructuredMemory>;
+        const parsed = JSON.parse(stripJsonFences(content)) as Partial<StructuredMemory>;
         return {
             overview: parsed.overview ?? "",
             topics: Array.isArray(parsed.topics) ? parsed.topics : [],
@@ -226,8 +158,8 @@ function parseMemoryResponse(content: string | undefined | null): StructuredMemo
             unresolved_questions: Array.isArray(parsed.unresolved_questions) ? parsed.unresolved_questions : [],
             action_items: Array.isArray(parsed.action_items) ? parsed.action_items : [],
         };
-    } catch (err) {
+    } catch {
         console.error("[extractor] JSON Parse error for payload:", content.substring(0, 100), "...");
-        return FALLBACK_MEMORY;
+        return null;
     }
 }

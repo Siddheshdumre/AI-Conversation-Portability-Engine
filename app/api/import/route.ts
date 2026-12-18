@@ -1,47 +1,80 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fetchConversationWithMeta } from "@/lib/fetcher";
+import {
+    fetchConversationWithMeta,
+    getDemoConversation,
+    parseRawConversation,
+    type Message,
+} from "@/lib/fetcher";
 import { extractMemory } from "@/lib/extractor";
 import { generateAnalysis } from "@/lib/analyzer";
 import { compressForExport } from "@/lib/compressor";
 import { estimateMessagesTokens } from "@/lib/tokenizer";
 import { getConversationStats } from "@/lib/chunker";
 
+export const maxDuration = 60;
+
+type ImportRequestBody = {
+    url?: string;
+    rawText?: string;
+    sample?: boolean;
+};
+
 export async function POST(request: NextRequest) {
     try {
-        const body = await request.json() as { url?: string };
-        const { url } = body;
+        const body = (await request.json()) as ImportRequestBody;
+        const { url, rawText, sample } = body;
 
-        if (!url || typeof url !== "string") {
-            return NextResponse.json({ error: "URL is required." }, { status: 400 });
+        if (!process.env.GEMINI_API_KEY?.trim()) {
+            return NextResponse.json(
+                {
+                    error: "GEMINI_API_KEY is missing. Add GEMINI_API_KEY=... to .env.local in the project root and restart the dev server.",
+                },
+                { status: 400 }
+            );
         }
 
-        // Basic URL validation
-        let parsedUrl: URL;
-        try {
-            parsedUrl = new URL(url);
-        } catch {
-            return NextResponse.json({ error: "Invalid URL format." }, { status: 400 });
+        let messages: Message[] = [];
+        let isDemoData = false;
+
+        if (sample) {
+            messages = getDemoConversation();
+            isDemoData = true;
+        } else if (typeof rawText === "string" && rawText.trim().length > 0) {
+            messages = parseRawConversation(rawText);
+        } else if (typeof url === "string" && url.trim().length > 0) {
+            try {
+                new URL(url.trim());
+            } catch {
+                return NextResponse.json({ error: "Invalid URL format." }, { status: 400 });
+            }
+
+            const fetchResult = await fetchConversationWithMeta(url.trim());
+            if (!fetchResult.success) {
+                return NextResponse.json(
+                    {
+                        error:
+                            fetchResult.reason ||
+                            "Could not extract messages from this link. It may be private, expired, or blocked by Cloudflare.",
+                    },
+                    { status: 422 }
+                );
+            }
+            messages = fetchResult.messages;
+            isDemoData = fetchResult.isDemo;
+        } else {
+            return NextResponse.json(
+                { error: "Provide either a share URL or pasted conversation text." },
+                { status: 400 }
+            );
         }
-
-        // Warn but don't block — allow any URL for demo purposes
-        const isShareLink =
-            parsedUrl.hostname.includes("chatgpt.com") ||
-            parsedUrl.hostname.includes("chat.openai.com");
-
-        if (!isShareLink) {
-            console.warn("Non-ChatGPT URL submitted:", url);
-        }
-
-        // Step 1: Fetch & parse conversation
-        const fetchResult = await fetchConversationWithMeta(url);
-        const messages = fetchResult.messages;
 
         if (messages.length === 0) {
-            const errorMessage =
-                fetchResult.isDemo && fetchResult.reason
-                    ? fetchResult.reason
-                    : "Could not extract messages from this link. It may be private or unsupported.";
-            return NextResponse.json({ error: errorMessage }, { status: 422 });
+            return NextResponse.json(
+                {
+                    error: "Could not extract any messages from the input. Try pasting the conversation text directly.",
+                },
+                { status: 422 }
+            );
         }
 
         // Step 2: Analyse conversation size and determine strategy
@@ -68,8 +101,7 @@ export async function POST(request: NextRequest) {
             analysis,
             exportText,
             tokenCount,
-            isDemoData: !isShareLink,
-            // Expose size metadata so the frontend can inform the user
+            isDemoData,
             conversationStats: {
                 totalTokens: stats.totalTokens,
                 estimatedChunks: stats.estimatedChunks,
@@ -78,7 +110,8 @@ export async function POST(request: NextRequest) {
             },
         });
     } catch (err) {
+        const message = err instanceof Error ? err.message : "Internal server error.";
         console.error("[/api/import]", err);
-        return NextResponse.json({ error: "Internal server error." }, { status: 500 });
+        return NextResponse.json({ error: message }, { status: 500 });
     }
 }

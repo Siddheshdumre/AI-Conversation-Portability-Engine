@@ -24,26 +24,32 @@ export default function ExportPanel({
   const fit = estimatedTokens < contextLimit;
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="mb-1 block text-xs text-slate-400">Target Model</label>
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <label htmlFor="target-model" className="block text-xs font-medium text-muted">
+            Target model
+          </label>
           <select
+            id="target-model"
             value={selectedModel}
             onChange={(e) => setSelectedModel(e.target.value)}
-            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm"
+            className="w-full rounded border border-ink/15 bg-surface px-3 py-2 text-sm text-ink transition-colors duration-150 ease-out focus:border-accent focus:outline-none"
           >
             {["GPT", "Gemini", "Claude"].map((model) => (
               <option key={model}>{model}</option>
             ))}
           </select>
         </div>
-        <div>
-          <label className="mb-1 block text-xs text-slate-400">Compression</label>
+        <div className="space-y-2">
+          <label htmlFor="compression-level" className="block text-xs font-medium text-muted">
+            Compression
+          </label>
           <select
+            id="compression-level"
             value={compressionLevel}
             onChange={(e) => setCompressionLevel(e.target.value)}
-            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm"
+            className="w-full rounded border border-ink/15 bg-surface px-3 py-2 text-sm text-ink transition-colors duration-150 ease-out focus:border-accent focus:outline-none"
           >
             {["Compact", "Balanced", "Detailed"].map((level) => (
               <option key={level}>{level}</option>
@@ -52,39 +58,35 @@ export default function ExportPanel({
         </div>
       </div>
 
-      <div>
-        <div className="mb-1 flex items-center justify-between">
-          <p className="text-xs text-slate-400">
-            ~{estimatedTokens.toLocaleString()} tokens
-          </p>
-          <p className={`text-xs font-medium ${fit ? "text-emerald-400" : "text-red-400"}`}>
-            {fit ? "✓ Fits in context" : "⚠ May exceed limit"}
-          </p>
+      <div className="space-y-2">
+        <div className="flex items-center justify-between font-mono text-xs">
+          <span className="text-ink">~{estimatedTokens.toLocaleString()} tokens</span>
+          <span className={fit ? "text-muted" : "text-accent"}>
+            {fit ? "Fits" : "Exceeds"} · {contextLimit.toLocaleString()} limit
+          </span>
         </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+        <div className="h-1 w-full overflow-hidden rounded bg-surface">
           <div
-            className={`h-full rounded-full transition-all duration-500 ${fit ? "bg-indigo-400" : "bg-red-400"}`}
-            style={{ width: `${usage}%` }}
+            className="h-full bg-accent transition-all duration-200 ease-out"
+            style={{ width: `${Math.max(usage, exportText ? 2 : 0)}%` }}
           />
         </div>
-        <p className="mt-1 text-right text-xs text-slate-500">
-          {contextLimit.toLocaleString()} token limit ({selectedModel})
-        </p>
       </div>
 
       <textarea
         readOnly
-        className="h-48 w-full resize-none rounded-lg border border-slate-700 bg-slate-950 p-3 font-mono text-xs leading-relaxed text-slate-200 focus:outline-none"
-        value={exportText || "Import a conversation first to generate an export prompt."}
+        aria-label="Exported continuation prompt"
+        className="h-56 w-full resize-none rounded border border-ink/15 bg-surface p-3 font-mono text-xs leading-relaxed text-ink focus:border-accent focus:outline-none"
+        value={exportText || "Import a conversation to generate an export prompt."}
       />
 
-      <div className="flex gap-3">
+      <div className="flex items-center gap-4">
         <Button onClick={onCopy} disabled={!exportText}>
-          Copy
+          Copy prompt
         </Button>
         {exportText && (
           <a
-            className="inline-flex items-center rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition-colors hover:border-slate-600 hover:text-slate-100"
+            className="inline-flex items-center rounded border border-ink/15 bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors duration-150 ease-out hover:border-ink/30"
             href={`data:text/plain;charset=utf-8,${encodeURIComponent(exportText)}`}
             download="conversation-export.txt"
           >

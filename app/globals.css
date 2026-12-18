@@ -3,13 +3,23 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
+  --bg: #0b0c0e;
+  --surface: #13151a;
+  --ink: #ededef;
+  --muted: #8a8f98;
+  --accent: #e56b38;
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-.card {
-  @apply rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900;
+::selection {
+  background-color: rgba(229, 107, 56, 0.25);
+  color: var(--ink);
 }
