@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { Newsreader, IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
+import { IBM_Plex_Serif, IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
-const newsreader = Newsreader({
+const ibmPlexSerif = IBM_Plex_Serif({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   variable: "--font-display",
@@ -34,7 +34,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${newsreader.variable} ${ibmPlexSans.variable} ${jetbrainsMono.variable}`}
+      className={`${ibmPlexSerif.variable} ${ibmPlexSans.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen bg-bg text-ink">{children}</body>
     </html>
